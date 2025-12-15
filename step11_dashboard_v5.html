@@ -1,0 +1,516 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AQI Prediction Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: #0f0f1a; min-height: 100vh; color: white; }
+        .dashboard { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .logo { font-size: 1.5em; font-weight: 700; }
+        .logo span { color: #3498db; }
+        .header-info { text-align: right; font-size: 0.9em; opacity: 0.7; }
+        
+        .main-grid { display: grid; grid-template-columns: 350px 1fr; gap: 20px; }
+        .left-panel { display: flex; flex-direction: column; gap: 15px; }
+        
+        .today-panel { background: linear-gradient(135deg, #27ae60, #2ecc71); border-radius: 24px; padding: 30px; text-align: center; position: relative; overflow: hidden; }
+        .today-panel::before { content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 60%); animation: pulse 4s ease-in-out infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.1); opacity: 0.3; } }
+        .today-content { position: relative; z-index: 1; }
+        .today-emoji { font-size: 3em; margin-bottom: 10px; }
+        .today-label { font-size: 1em; opacity: 0.9; margin-bottom: 5px; }
+        .today-value { font-size: 5em; font-weight: 700; line-height: 1; margin-bottom: 10px; }
+        .today-category { font-size: 1.4em; font-weight: 600; margin-bottom: 12px; }
+        .today-advice { font-size: 0.9em; opacity: 0.95; line-height: 1.4; margin-bottom: 15px; }
+        .today-comparison { background: rgba(0,0,0,0.2); border-radius: 12px; padding: 10px; font-size: 0.85em; }
+        
+        .mini-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .mini-stat { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 15px; text-align: center; border: 1px solid rgba(255,255,255,0.08); }
+        .mini-stat-value { font-size: 1.5em; font-weight: 700; margin-bottom: 3px; }
+        .mini-stat-label { font-size: 0.75em; opacity: 0.6; }
+        
+        .quick-actions { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 15px; border: 1px solid rgba(255,255,255,0.08); }
+        .quick-actions-title { font-size: 0.9em; font-weight: 600; margin-bottom: 12px; opacity: 0.8; }
+        .action-item { display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 10px; margin-bottom: 8px; font-size: 0.85em; }
+        .action-item:last-child { margin-bottom: 0; }
+        .action-icon { font-size: 1.3em; }
+        .action-text { flex: 1; }
+        .action-status { font-size: 0.75em; padding: 4px 10px; border-radius: 12px; font-weight: 600; }
+        .status-safe { background: #27ae60; }
+        .status-caution { background: #f1c40f; color: #333; }
+        .status-danger { background: #e74c3c; }
+        
+        .right-panel { display: flex; flex-direction: column; gap: 20px; }
+        
+        .tabs { display: flex; gap: 10px; margin-bottom: 10px; }
+        .tab { padding: 12px 25px; background: rgba(255,255,255,0.05); border: none; border-radius: 10px; color: white; font-size: 0.95em; cursor: pointer; transition: all 0.3s; }
+        .tab:hover { background: rgba(255,255,255,0.1); }
+        .tab.active { background: #3498db; }
+        
+        .forecast-section { background: rgba(255,255,255,0.03); border-radius: 20px; padding: 20px; border: 1px solid rgba(255,255,255,0.05); }
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .section-title { font-size: 1.2em; font-weight: 600; }
+        .trend-badge { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 20px; font-size: 0.9em; }
+        
+        .forecast-cards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-bottom: 20px; }
+        .day-card { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 15px 8px; text-align: center; border: 2px solid transparent; transition: all 0.3s; }
+        .day-card:hover { transform: translateY(-3px); background: rgba(255,255,255,0.08); }
+        .day-card.best { border-color: #27ae60; box-shadow: 0 0 20px rgba(39, 174, 96, 0.3); }
+        .day-card.worst { border-color: #e74c3c; box-shadow: 0 0 20px rgba(231, 76, 60, 0.3); }
+        .day-card.today { border-color: #3498db; background: rgba(52, 152, 219, 0.15); }
+        .day-name { font-size: 0.75em; opacity: 0.6; margin-bottom: 3px; }
+        .day-date { font-size: 0.85em; margin-bottom: 10px; opacity: 0.8; }
+        .day-value { font-size: 1.6em; font-weight: 700; margin-bottom: 8px; }
+        .day-category { font-size: 0.65em; padding: 4px 8px; border-radius: 10px; display: inline-block; }
+        .day-badge { font-size: 0.7em; margin-top: 8px; padding: 3px 8px; border-radius: 8px; }
+        
+        .chart-container { background: rgba(0,0,0,0.2); border-radius: 12px; padding: 15px; }
+        
+        .cat-good { background: #27ae60; color: white; }
+        .cat-moderate { background: #f1c40f; color: #333; }
+        .cat-unhealthy-sg { background: #e67e22; color: white; }
+        .cat-unhealthy { background: #e74c3c; color: white; }
+        
+        .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .section { background: rgba(255,255,255,0.03); border-radius: 20px; padding: 20px; border: 1px solid rgba(255,255,255,0.05); }
+        .pollutant-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; }
+        .pollutant-card { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 15px; }
+        .pollutant-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .pollutant-name { font-weight: 600; }
+        .pollutant-value { font-size: 1.3em; font-weight: 700; }
+        .pollutant-bar { height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+        .pollutant-fill { height: 100%; border-radius: 3px; }
+        .pollutant-status { font-size: 0.75em; margin-top: 5px; opacity: 0.7; }
+        
+        .health-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+        .health-card { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 15px; display: flex; align-items: flex-start; gap: 12px; }
+        .health-icon { font-size: 1.8em; }
+        .health-content { flex: 1; }
+        .health-title { font-weight: 600; margin-bottom: 4px; font-size: 0.95em; }
+        .health-text { font-size: 0.8em; opacity: 0.7; line-height: 1.4; }
+        
+        .note-box { background: rgba(52, 152, 219, 0.1); border: 1px solid rgba(52, 152, 219, 0.3); border-radius: 12px; padding: 15px; margin-top: 15px; font-size: 0.85em; }
+        .note-box-title { font-weight: 600; margin-bottom: 5px; color: #3498db; }
+        
+        .footer { text-align: center; padding: 30px; opacity: 0.5; font-size: 0.85em; margin-top: 20px; }
+        
+        .stat-good { color: #27ae60; }
+        .stat-moderate { color: #f1c40f; }
+        .stat-bad { color: #e74c3c; }
+        .stat-blue { color: #3498db; }
+        
+        .hidden { display: none; }
+        
+        @media (max-width: 1200px) { .main-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) { 
+            .forecast-cards { grid-template-columns: repeat(4, 1fr); } 
+            .bottom-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <!-- Header - UPDATED -->
+        <div class="header">
+            <div class="logo">AQI<span>Predict</span></div>
+            <div class="header-info">
+                <div>Last Updated: December 16, 2025 01:17</div>
+                <div>Model: GRU (Accuracy: 87.91%)</div>
+            </div>
+        </div>
+        
+        <!-- Main Grid -->
+        <div class="main-grid">
+            <!-- Left Panel -->
+            <div class="left-panel">
+                <div class="today-panel">
+                    <div class="today-content">
+                        <div class="today-emoji">😊</div>
+                        <div class="today-label">Today's Air Quality</div>
+                        <div class="today-value">30</div>
+                        <div class="today-category">Good</div>
+                        <div class="today-advice">Air quality is excellent. Perfect for outdoor activities!</div>
+                        <div class="today-comparison">
+                            Model Accuracy: <strong>87.91%</strong> | 
+                            Avg Error: <strong>6.3</strong> AQI
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mini-stats">
+                    <div class="mini-stat">
+                        <div class="mini-stat-value stat-blue">6.3</div>
+                        <div class="mini-stat-label">Avg Error (AQI)</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="mini-stat-value stat-good">87.91%</div>
+                        <div class="mini-stat-label">Model Accuracy</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="mini-stat-value stat-moderate">29</div>
+                        <div class="mini-stat-label">Avg Next 7 Days</div>
+                    </div>
+                    <div class="mini-stat">
+                        <div class="mini-stat-value" style="color: #9b59b6;">7/7</div>
+                        <div class="mini-stat-label">Good Days (Past)</div>
+                    </div>
+                </div>
+                
+                <div class="quick-actions">
+                    <div class="quick-actions-title">⚡ Today's Recommendations</div>
+                    <div class="action-item">
+                        <span class="action-icon">🏃</span>
+                        <span class="action-text">Outdoor Exercise</span>
+                        <span class="action-status status-safe">
+                            Safe
+                        </span>
+                    </div>
+                    <div class="action-item">
+                        <span class="action-icon">🪟</span>
+                        <span class="action-text">Open Windows</span>
+                        <span class="action-status status-safe">
+                            Yes
+                        </span>
+                    </div>
+                    <div class="action-item">
+                        <span class="action-icon">😷</span>
+                        <span class="action-text">Wear Mask</span>
+                        <span class="action-status status-safe">
+                            Not Needed
+                        </span>
+                    </div>
+                    <div class="action-item">
+                        <span class="action-icon">👶</span>
+                        <span class="action-text">Children Outdoor</span>
+                        <span class="action-status status-safe">
+                            Safe
+                        </span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel -->
+            <div class="right-panel">
+                <div class="tabs">
+                    <button class="tab active" onclick="showTab('future')">🔮 Next 7 Days Forecast</button>
+                    <button class="tab" onclick="showTab('past')">📊 Past 7 Days (Accuracy)</button>
+                </div>
+                
+                <div id="future-section" class="forecast-section">
+                    <div class="section-header">
+                        <div class="section-title">🔮 Next 7 Days Forecast</div>
+                        <div class="trend-badge" style="color: #3498db;">
+                            <span>📅</span>
+                            <span>Dec 17 - Dec 23</span>
+                        </div>
+                    </div>
+                    <div class="forecast-cards" id="future-cards"></div>
+                    <div class="chart-container">
+                        <div id="future-chart"></div>
+                    </div>
+                    <div class="note-box">
+                        <div class="note-box-title">📌 Note</div>
+                        This is a <strong>forecast</strong> based on the model's prediction. Actual AQI values will only be known after these dates pass.
+                    </div>
+                </div>
+                
+                <div id="past-section" class="forecast-section hidden">
+                    <div class="section-header">
+                        <div class="section-title">📊 Past 7 Days: Predicted vs Actual</div>
+                        <div class="trend-badge" style="color: #3498db">
+                            <span>➡️</span>
+                            <span>Stable (+1.8 AQI)</span>
+                        </div>
+                    </div>
+                    <div class="forecast-cards" id="past-cards"></div>
+                    <div class="chart-container">
+                        <div id="past-chart"></div>
+                    </div>
+                    <div class="note-box">
+                        <div class="note-box-title">📌 Model Accuracy</div>
+                        This shows how well the model <strong>predicted past data</strong>. The closer the blue line (Predicted) is to the red line (Actual), the better the model performs.
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Bottom Grid -->
+        <div class="bottom-grid">
+            <div class="section">
+                <div class="section-title" style="margin-bottom: 15px;">🧪 Current Pollutant Levels</div>
+                <div class="pollutant-grid">
+                    <div class="pollutant-card">
+                        <div class="pollutant-header">
+                            <span class="pollutant-name">NO₂</span>
+                            <span class="pollutant-value">22.5</span>
+                        </div>
+                        <div style="font-size: 0.75em; opacity: 0.6;">Nitrogen Dioxide (ppb)</div>
+                        <div class="pollutant-bar">
+                            <div class="pollutant-fill" style="width: 42%; background: #27ae60;"></div>
+                        </div>
+                        <div class="pollutant-status">Safe limit: 53 ppb</div>
+                    </div>
+                    <div class="pollutant-card">
+                        <div class="pollutant-header">
+                            <span class="pollutant-name">SO₂</span>
+                            <span class="pollutant-value">7.7</span>
+                        </div>
+                        <div style="font-size: 0.75em; opacity: 0.6;">Sulfur Dioxide (ppb)</div>
+                        <div class="pollutant-bar">
+                            <div class="pollutant-fill" style="width: 22%; background: #27ae60;"></div>
+                        </div>
+                        <div class="pollutant-status">Safe limit: 35 ppb</div>
+                    </div>
+                    <div class="pollutant-card">
+                        <div class="pollutant-header">
+                            <span class="pollutant-name">CO</span>
+                            <span class="pollutant-value">0.67</span>
+                        </div>
+                        <div style="font-size: 0.75em; opacity: 0.6;">Carbon Monoxide (ppm)</div>
+                        <div class="pollutant-bar">
+                            <div class="pollutant-fill" style="width: 15%; background: #27ae60;"></div>
+                        </div>
+                        <div class="pollutant-status">Safe limit: 4.4 ppm</div>
+                    </div>
+                    <div class="pollutant-card">
+                        <div class="pollutant-header">
+                            <span class="pollutant-name">O₃</span>
+                            <span class="pollutant-value">45.0</span>
+                        </div>
+                        <div style="font-size: 0.75em; opacity: 0.6;">Ozone (ppb)</div>
+                        <div class="pollutant-bar">
+                            <div class="pollutant-fill" style="width: 64%; background: #27ae60;"></div>
+                        </div>
+                        <div class="pollutant-status">Safe limit: 70 ppb</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title" style="margin-bottom: 15px;">💚 Health Recommendations</div>
+                <div class="health-grid">
+                    <div class="health-card">
+                        <div class="health-icon">🏃</div>
+                        <div class="health-content">
+                            <div class="health-title">Outdoor Exercise</div>
+                            <div class="health-text" id="tip-exercise"></div>
+                        </div>
+                    </div>
+                    <div class="health-card">
+                        <div class="health-icon">😷</div>
+                        <div class="health-content">
+                            <div class="health-title">Mask Advisory</div>
+                            <div class="health-text" id="tip-mask"></div>
+                        </div>
+                    </div>
+                    <div class="health-card">
+                        <div class="health-icon">🪟</div>
+                        <div class="health-content">
+                            <div class="health-title">Ventilation</div>
+                            <div class="health-text" id="tip-vent"></div>
+                        </div>
+                    </div>
+                    <div class="health-card">
+                        <div class="health-icon">👶</div>
+                        <div class="health-content">
+                            <div class="health-title">Children & Elderly</div>
+                            <div class="health-text" id="tip-sensitive"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Footer - UPDATED -->
+        <div class="footer">
+            <p>AQI Prediction System | Final Year Project | SDG 3: Good Health and Well-Being</p>
+            <p>Model: GRU (Gated Recurrent Unit) | Dataset: US Pollution Data (2000-2016) | Split: 70/15/15</p>
+        </div>
+    </div>
+    
+    <script>
+        const pastDates = ["Dec 10", "Dec 11", "Dec 12", "Dec 13", "Dec 14", "Dec 15", "Dec 16"];
+        const pastDayNames = ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"];
+        const pastPredicted = [27.8, 28.6, 29.4, 29.1, 29.2, 29.4, 29.6];
+        const pastActual = [26.0, 28.0, 21.0, 22.0, 14.0, 25.0, 23.0];
+        const pastBestIdx = 0;
+        const pastWorstIdx = 6;
+        
+        const futureDates = ["Dec 17", "Dec 18", "Dec 19", "Dec 20", "Dec 21", "Dec 22", "Dec 23"];
+        const futureDayNames = ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"];
+        const futurePredicted = [27.3, 30.4, 30.3, 29.5, 27.8, 28.0, 27.9];
+        const futureBestIdx = 0;
+        const futureWorstIdx = 1;
+        
+        const todayAQI = 29.620336532592773;
+        
+        function getCategory(aqi) {
+            if (aqi <= 50) return { name: 'Good', class: 'cat-good', color: '#27ae60' };
+            if (aqi <= 100) return { name: 'Moderate', class: 'cat-moderate', color: '#f1c40f' };
+            if (aqi <= 150) return { name: 'USG', class: 'cat-unhealthy-sg', color: '#e67e22' };
+            if (aqi <= 200) return { name: 'Unhealthy', class: 'cat-unhealthy', color: '#e74c3c' };
+            return { name: 'Hazardous', class: 'cat-hazardous', color: '#7f0000' };
+        }
+        
+        // Generate FUTURE cards
+        const futureContainer = document.getElementById('future-cards');
+        futureDates.forEach((date, i) => {
+            const cat = getCategory(futurePredicted[i]);
+            const isBest = i === futureBestIdx;
+            const isWorst = i === futureWorstIdx;
+            
+            const card = document.createElement('div');
+            let classes = 'day-card';
+            if (isBest) classes += ' best';
+            if (isWorst) classes += ' worst';
+            card.className = classes;
+            
+            card.innerHTML = `
+                <div class="day-name">${futureDayNames[i]}</div>
+                <div class="day-date">${date}</div>
+                <div class="day-value" style="color: ${cat.color}">${futurePredicted[i]}</div>
+                <div class="day-category ${cat.class}">${cat.name}</div>
+                ${isBest ? '<div class="day-badge" style="background: #27ae60;">Best</div>' : ''}
+                ${isWorst ? '<div class="day-badge" style="background: #e74c3c;">Worst</div>' : ''}
+            `;
+            futureContainer.appendChild(card);
+        });
+        
+        // Generate PAST cards
+        const pastContainer = document.getElementById('past-cards');
+        pastDates.forEach((date, i) => {
+            const cat = getCategory(pastPredicted[i]);
+            const isBest = i === pastBestIdx;
+            const isWorst = i === pastWorstIdx;
+            const isToday = i === 6;
+            
+            const card = document.createElement('div');
+            let classes = 'day-card';
+            if (isBest && !isToday) classes += ' best';
+            if (isWorst && !isToday) classes += ' worst';
+            if (isToday) classes += ' today';
+            card.className = classes;
+            
+            card.innerHTML = `
+                <div class="day-name">${pastDayNames[i]}</div>
+                <div class="day-date">${date}</div>
+                <div class="day-value" style="color: ${cat.color}">${pastPredicted[i]}</div>
+                <div class="day-category ${cat.class}">${cat.name}</div>
+                <div style="font-size: 0.7em; opacity: 0.6; margin-top: 5px;">Actual: ${pastActual[i]}</div>
+                ${isToday ? '<div class="day-badge" style="background: #3498db;">Today</div>' : ''}
+                ${isBest && !isToday ? '<div class="day-badge" style="background: #27ae60;">Best</div>' : ''}
+                ${isWorst && !isToday ? '<div class="day-badge" style="background: #e74c3c;">Worst</div>' : ''}
+            `;
+            pastContainer.appendChild(card);
+        });
+        
+        // FUTURE Chart
+        const futureTrace = {
+            x: futureDates, y: futurePredicted,
+            name: 'Predicted AQI',
+            type: 'scatter', mode: 'lines+markers',
+            line: { color: '#3498db', width: 3 },
+            marker: { size: 10 },
+            fill: 'tozeroy',
+            fillcolor: 'rgba(52, 152, 219, 0.2)'
+        };
+        
+        const futureLayout = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: 'white' },
+            xaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Date' },
+            yaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Predicted AQI', range: [0, Math.max(...futurePredicted) + 20] },
+            legend: { x: 0, y: 1.15, orientation: 'h' },
+            margin: { t: 40, b: 50, l: 50, r: 20 },
+            shapes: [
+                { type: 'line', y0: 50, y1: 50, x0: futureDates[0], x1: futureDates[6], line: { color: 'rgba(39, 174, 96, 0.5)', width: 2, dash: 'dot' } },
+                { type: 'line', y0: 100, y1: 100, x0: futureDates[0], x1: futureDates[6], line: { color: 'rgba(241, 196, 15, 0.5)', width: 2, dash: 'dot' } }
+            ],
+            annotations: [
+                { x: futureDates[6], y: 50, text: 'Good', showarrow: false, font: { color: '#27ae60', size: 10 }, xanchor: 'left' },
+                { x: futureDates[6], y: 100, text: 'Moderate', showarrow: false, font: { color: '#f1c40f', size: 10 }, xanchor: 'left' }
+            ]
+        };
+        
+        Plotly.newPlot('future-chart', [futureTrace], futureLayout, {responsive: true});
+        
+        // PAST Chart
+        const pastTrace1 = {
+            x: pastDates, y: pastPredicted,
+            name: 'Predicted AQI',
+            type: 'scatter', mode: 'lines+markers',
+            line: { color: '#3498db', width: 3 },
+            marker: { size: 10 }
+        };
+        
+        const pastTrace2 = {
+            x: pastDates, y: pastActual,
+            name: 'Actual AQI',
+            type: 'scatter', mode: 'lines+markers',
+            line: { color: '#e74c3c', width: 3, dash: 'dash' },
+            marker: { size: 10, symbol: 'square' }
+        };
+        
+        const pastLayout = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: 'white' },
+            xaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'Date' },
+            yaxis: { gridcolor: 'rgba(255,255,255,0.1)', title: 'AQI Value', range: [0, Math.max(...pastPredicted, ...pastActual) + 20] },
+            legend: { x: 0, y: 1.15, orientation: 'h' },
+            margin: { t: 40, b: 50, l: 50, r: 20 },
+            shapes: [
+                { type: 'line', y0: 50, y1: 50, x0: pastDates[0], x1: pastDates[6], line: { color: 'rgba(39, 174, 96, 0.5)', width: 2, dash: 'dot' } }
+            ]
+        };
+        
+        Plotly.newPlot('past-chart', [pastTrace1, pastTrace2], pastLayout, {responsive: true});
+        
+        // Tab switching
+        function showTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.forecast-section').forEach(s => s.classList.add('hidden'));
+            
+            if (tab === 'future') {
+                document.querySelector('.tab:first-child').classList.add('active');
+                document.getElementById('future-section').classList.remove('hidden');
+            } else {
+                document.querySelector('.tab:last-child').classList.add('active');
+                document.getElementById('past-section').classList.remove('hidden');
+            }
+        }
+        
+        // Health tips
+        let exerciseTip, maskTip, ventTip, sensitiveTip;
+        if (todayAQI <= 50) {
+            exerciseTip = "Perfect conditions! All outdoor activities are safe.";
+            maskTip = "No mask needed. Enjoy the fresh air!";
+            ventTip = "Open windows freely for natural ventilation.";
+            sensitiveTip = "Safe for all including children and elderly.";
+        } else if (todayAQI <= 100) {
+            exerciseTip = "Generally safe. Sensitive individuals take shorter sessions.";
+            maskTip = "Optional. Consider if you have respiratory conditions.";
+            ventTip = "Ventilation is fine. Monitor if symptoms occur.";
+            sensitiveTip = "May want to limit prolonged outdoor activity.";
+        } else {
+            exerciseTip = "Reduce intensity and duration. Take frequent breaks.";
+            maskTip = "N95 mask recommended for outdoor activities.";
+            ventTip = "Limit ventilation. Consider using air purifier.";
+            sensitiveTip = "Should stay indoors and avoid outdoor exposure.";
+        }
+        
+        document.getElementById('tip-exercise').textContent = exerciseTip;
+        document.getElementById('tip-mask').textContent = maskTip;
+        document.getElementById('tip-vent').textContent = ventTip;
+        document.getElementById('tip-sensitive').textContent = sensitiveTip;
+    </script>
+</body>
+</html>
